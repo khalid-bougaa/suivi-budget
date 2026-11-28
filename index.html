@@ -1,1 +1,699 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تطبيق تتبع المصاريف 3500 درهم 🇲🇦</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Font Awesome icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Cairo Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;800;900&display=swap" rel="stylesheet">
 
+    <!-- jsPDF & html2canvas for seamless PDF Export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Printable style overrides */
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen pb-12">
+
+    <!-- Header Navigation -->
+    <header class="bg-gradient-to-r from-emerald-800 via-teal-800 to-slate-900 text-white shadow-xl sticky top-0 z-50 border-b border-emerald-600/30">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex flex-col sm:flex-row justify-between items-center gap-3">
+            <div class="flex items-center gap-3">
+                <div class="bg-emerald-500/20 border border-emerald-400/30 p-2.5 rounded-2xl backdrop-blur-md">
+                    <i class="fa-solid fa-wallet text-2xl text-emerald-400"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-xl leading-tight">حاسبة ومتبع المصاريف 🇲🇦</h1>
+                    <p class="text-xs text-emerald-200">الخلصة الشهريّة: <span id="headerSalary" class="font-bold text-white">3,500</span> درهم</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2 no-print">
+                <button onclick="exportToPDF()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition-all shadow-md flex items-center gap-2 border border-emerald-400/40">
+                    <i class="fa-solid fa-file-pdf text-sm"></i>
+                    <span>تحميل تقرير PDF</span>
+                </button>
+                <button onclick="resetMonth()" class="bg-red-500/20 hover:bg-red-500/40 text-red-200 border border-red-400/30 text-xs px-3 py-2 rounded-xl transition-all flex items-center gap-1.5 font-semibold">
+                    <i class="fa-solid fa-arrows-rotate"></i>
+                    <span>شهر جديد</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl mx-auto px-4 mt-6 space-y-6">
+
+        <!-- Banner Alert -->
+        <div id="budgetAlert" class="hidden p-4 rounded-2xl border transition-all shadow-sm"></div>
+
+        <!-- TOP STATS CARDS -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+            
+            <!-- Card 1: Salary Income -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex justify-between items-center relative overflow-hidden">
+                <div class="absolute -left-4 -bottom-4 w-20 h-20 bg-blue-500/5 rounded-full pointer-events-none"></div>
+                <div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">الخلصة الشهرية</span>
+                    <div class="text-2xl font-black text-slate-800"><span id="salaryDisplay">3,500</span> <span class="text-xs font-normal text-slate-500">درهم</span></div>
+                    <button onclick="editSalary()" class="text-[11px] text-blue-600 font-semibold hover:underline mt-1 flex items-center gap-1 no-print">
+                        <i class="fa-solid fa-pen text-[10px]"></i> تعديل الخلصة
+                    </button>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl shadow-inner">
+                    <i class="fa-solid fa-money-bill-wave"></i>
+                </div>
+            </div>
+
+            <!-- Card 2: Total Spent -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex justify-between items-center relative overflow-hidden">
+                <div class="absolute -left-4 -bottom-4 w-20 h-20 bg-rose-500/5 rounded-full pointer-events-none"></div>
+                <div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">شحال خرجتي (المصروف)</span>
+                    <div class="text-2xl font-black text-rose-600"><span id="totalSpentDisplay">0</span> <span class="text-xs font-normal text-slate-500">درهم</span></div>
+                    <span class="text-[11px] text-slate-400 mt-1 block">نسبة الاستهلاك: <strong id="spentPercentage" class="text-rose-600">0%</strong></span>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl shadow-inner">
+                    <i class="fa-solid fa-arrow-up-right-dots"></i>
+                </div>
+            </div>
+
+            <!-- Card 3: Remaining Balance -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80 flex justify-between items-center relative overflow-hidden">
+                <div class="absolute -left-4 -bottom-4 w-20 h-20 bg-emerald-500/5 rounded-full pointer-events-none"></div>
+                <div>
+                    <span class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-1">شحال بقى ليك فـ الجيب</span>
+                    <div class="text-2xl font-black" id="remainingContainer">
+                        <span id="remainingDisplay">3,500</span> <span class="text-xs font-normal text-slate-500">درهم</span>
+                    </div>
+                    <span class="text-[11px] text-slate-400 mt-1 block">المعدل المتبقي/يوم: <strong id="dailyAverage" class="text-slate-700">--</strong></span>
+                </div>
+                <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl shadow-inner" id="remainingIcon">
+                    <i class="fa-solid fa-piggy-bank"></i>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- MAIN CONTENT GRID -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+            <!-- LEFT/MAIN COLUMN: Input Form & Transactions -->
+            <div class="lg:col-span-2 space-y-6">
+
+                <!-- ADD EXPENSE FORM -->
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80 space-y-4 no-print">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-cart-plus text-emerald-600"></i>
+                            <span>تسجيل مصروف جديد</span>
+                        </h2>
+                        <span class="text-xs font-medium text-slate-400">أي حاجة شريتيها زيدها هنا</span>
+                    </div>
+
+                    <form id="expenseForm" class="space-y-4">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Expense Name -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">اسم المصروف (شنو شريتي؟)</label>
+                                <input type="text" id="expName" placeholder="مثلاً: خضرة، غداء، حوايج..." required
+                                    class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all outline-none">
+                            </div>
+
+                            <!-- Amount -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">الثمن / المبلغ (بالدرهم)</label>
+                                <input type="number" id="expAmount" step="any" min="0.5" placeholder="مثلاً: 150" required
+                                    class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all outline-none">
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <!-- Category Select -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">اختر الصنف</label>
+                                <select id="expCategory" required
+                                    class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all outline-none font-semibold text-slate-700">
+                                    <option value="أكل">🍔 أكل وشرب</option>
+                                    <option value="كراء">🏠 كراء</option>
+                                    <option value="فواتير">⚡ فواتير (ضو، ماء، إنترنت...)</option>
+                                    <option value="العائلة">👨‍👩‍👧‍👦 العائلة</option>
+                                    <option value="ملابس">👕 ملابس</option>
+                                    <option value="التنقل">🚕 التنقل ومواصلات</option>
+                                    <option value="أشياء أخرى" selected>📦 أشياء أخرى</option>
+                                </select>
+                            </div>
+
+                            <!-- Date Select -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1.5">التاريخ واليوم</label>
+                                <input type="date" id="expDate" required
+                                    class="w-full px-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all outline-none text-slate-700">
+                            </div>
+                        </div>
+
+                        <button type="submit"
+                            class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold py-3 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 text-sm">
+                            <i class="fa-solid fa-plus-circle"></i>
+                            <span>نقصها من الخلصة (إضافة)</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- TRANSACTIONS LIST -->
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80 space-y-4">
+                    <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-slate-100 pb-3">
+                        <div>
+                            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-receipt text-slate-600"></i>
+                                <span>سجل النفقات اليومية</span>
+                            </h2>
+                            <p class="text-xs text-slate-400">كل نهار وشنو خسرنا فيه</p>
+                        </div>
+
+                        <!-- Filter -->
+                        <div class="flex items-center gap-2 w-full sm:w-auto no-print">
+                            <select id="filterCategory" onchange="renderApp()" class="text-xs bg-slate-100 border border-slate-200 rounded-lg px-3 py-1.5 font-bold text-slate-600 outline-none">
+                                <option value="all">كل الأصناف</option>
+                                <option value="أكل">أكل وشرب</option>
+                                <option value="كراء">كراء</option>
+                                <option value="فواتير">فواتير</option>
+                                <option value="العائلة">العائلة</option>
+                                <option value="ملابس">ملابس</option>
+                                <option value="التنقل">التنقل</option>
+                                <option value="أشياء أخرى">أشياء أخرى</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Expenses List -->
+                    <div id="expensesList" class="space-y-2.5 max-h-[480px] overflow-y-auto pr-1">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- RIGHT COLUMN: Chart & Category Summary -->
+            <div class="space-y-6">
+
+                <!-- CHART CARD -->
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80 flex flex-col items-center">
+                    <div class="w-full flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                        <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-pie text-emerald-600"></i>
+                            <span>توزيع المصاريف (دائرة)</span>
+                        </h2>
+                        <span class="text-xs text-slate-400">نسب الاستهلاك</span>
+                    </div>
+
+                    <div class="w-full max-w-[230px] relative my-2">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+
+                    <div id="chartLegend" class="w-full mt-4 space-y-2 text-xs border-t border-slate-100 pt-3">
+                        <!-- Dynamic Legend -->
+                    </div>
+                </div>
+
+                <!-- CATEGORIES BREAKDOWN TABLE -->
+                <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200/80 space-y-3">
+                    <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2 border-b border-slate-100 pb-3">
+                        <i class="fa-solid fa-list-ol text-slate-600"></i>
+                        <span>ملخص المبالغ حسب الأصناف</span>
+                    </h3>
+                    <div id="categoryBreakdown" class="space-y-2 text-xs">
+                        <!-- Filled by JS -->
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- HIDDEN CONTAINER FOR PDF GENERATION -->
+    <div id="pdfExportTemplate" class="hidden bg-white p-8 font-cairo text-slate-800" dir="rtl">
+        <div class="border-b-2 border-emerald-600 pb-4 mb-6 flex justify-between items-end">
+            <div>
+                <h1 class="text-2xl font-black text-emerald-800">تقرير المصاريف الشهرية 🇲🇦</h1>
+                <p class="text-xs text-slate-500 mt-1">تاريخ التقرير: <span id="pdfDate"></span></p>
+            </div>
+            <div class="text-left">
+                <span class="text-xs text-slate-400 block">الخلصة المعتمدة:</span>
+                <span class="text-xl font-bold text-slate-800" id="pdfSalary">3,500 درهم</span>
+            </div>
+        </div>
+
+        <!-- PDF Summary Boxes -->
+        <div class="grid grid-cols-3 gap-4 mb-6">
+            <div class="p-3 bg-slate-50 border rounded-xl text-center">
+                <span class="text-xs text-slate-500 block">المدخول الشهري</span>
+                <span class="text-lg font-bold text-slate-800" id="pdfSalaryBox">3,500 د.م</span>
+            </div>
+            <div class="p-3 bg-rose-50 border border-rose-100 rounded-xl text-center">
+                <span class="text-xs text-rose-600 block">مجموع المصاريف</span>
+                <span class="text-lg font-bold text-rose-700" id="pdfSpentBox">0 د.م</span>
+            </div>
+            <div class="p-3 bg-emerald-50 border border-emerald-100 rounded-xl text-center">
+                <span class="text-xs text-emerald-600 block">المتبقي فـ الجيب</span>
+                <span class="text-lg font-bold text-emerald-700" id="pdfRemainingBox">3,500 د.م</span>
+            </div>
+        </div>
+
+        <!-- Category Breakdown Table for PDF -->
+        <h3 class="text-sm font-bold text-slate-800 mb-2">1. ملخص المصاريف حسب الأصناف:</h3>
+        <table class="w-full text-xs text-right border-collapse border border-slate-200 mb-6">
+            <thead>
+                <tr class="bg-slate-100 text-slate-700">
+                    <th class="border border-slate-200 p-2">الصنف</th>
+                    <th class="border border-slate-200 p-2">المبلغ المجموع</th>
+                    <th class="border border-slate-200 p-2">النسبة من الخلصة</th>
+                </tr>
+            </thead>
+            <tbody id="pdfCategoryRows">
+                <!-- PDF Rows -->
+            </tbody>
+        </table>
+
+        <!-- Detailed Daily Log Table for PDF -->
+        <h3 class="text-sm font-bold text-slate-800 mb-2">2. تفاصيل المعاملات اليومية (كل نهار وشنو تخسر فيه):</h3>
+        <table class="w-full text-xs text-right border-collapse border border-slate-200">
+            <thead>
+                <tr class="bg-slate-100 text-slate-700">
+                    <th class="border border-slate-200 p-2">التاريخ / اليوم</th>
+                    <th class="border border-slate-200 p-2">اسم المصروف</th>
+                    <th class="border border-slate-200 p-2">الصنف</th>
+                    <th class="border border-slate-200 p-2">المبلغ (درهم)</th>
+                </tr>
+            </thead>
+            <tbody id="pdfTransactionsRows">
+                <!-- PDF Rows -->
+            </tbody>
+        </table>
+
+        <div class="mt-8 pt-4 border-t border-slate-200 text-center text-[11px] text-slate-400">
+            تم استخراج هذا التقرير تلقائياً بواسطة تطبيق تتبع المصاريف والخلصة.
+        </div>
+    </div>
+
+    <!-- JS Logic -->
+    <script>
+        // DEFAULT CONFIG
+        let monthlySalary = parseFloat(localStorage.getItem('user_salary')) || 3500;
+        let expenses = JSON.parse(localStorage.getItem('user_expenses_list')) || [
+            { id: 1, name: 'كراء الشقة', amount: 1000, category: 'كراء', date: new Date().toISOString().split('T')[0] },
+            { id: 2, name: 'تقدية الخضرة واللحم', amount: 350, category: 'أكل', date: new Date().toISOString().split('T')[0] }
+        ];
+
+        let categoryChartInstance = null;
+
+        // Categories Configuration (Required Categories)
+        const categoriesMeta = {
+            'أكل': { color: '#f59e0b', icon: 'fa-utensils' },
+            'كراء': { color: '#6366f1', icon: 'fa-house-lock' },
+            'فواتير': { color: '#06b6d4', icon: 'fa-bolt' },
+            'العائلة': { color: '#ec4899', icon: 'fa-people-roof' },
+            'ملابس': { color: '#8b5cf6', icon: 'fa-shirt' },
+            'التنقل': { color: '#3b82f6', icon: 'fa-bus' },
+            'أشياء أخرى': { color: '#64748b', icon: 'fa-box' }
+        };
+
+        // App Initializer
+        document.addEventListener('DOMContentLoaded', () => {
+            // Set today date by default
+            document.getElementById('expDate').value = new Date().toISOString().split('T')[0];
+            renderApp();
+
+            // Form Submit Listener
+            document.getElementById('expenseForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                addExpense();
+            });
+        });
+
+        function saveData() {
+            localStorage.setItem('user_salary', monthlySalary.toString());
+            localStorage.setItem('user_expenses_list', JSON.stringify(expenses));
+        }
+
+        function editSalary() {
+            const inputVal = prompt('أدخل قيمة الخلصة الشهرية الجديدة بالدرهم:', monthlySalary);
+            if (inputVal !== null) {
+                const parsed = parseFloat(inputVal);
+                if (!isNaN(parsed) && parsed > 0) {
+                    monthlySalary = parsed;
+                    saveData();
+                    renderApp();
+                } else {
+                    alert('المرجو أدخال مبلغ صحيح بالدرهم.');
+                }
+            }
+        }
+
+        function addExpense() {
+            const name = document.getElementById('expName').value.trim();
+            const amount = parseFloat(document.getElementById('expAmount').value);
+            const category = document.getElementById('expCategory').value;
+            const date = document.getElementById('expDate').value;
+
+            if (!name || isNaN(amount) || amount <= 0) return;
+
+            const newExp = {
+                id: Date.now(),
+                name,
+                amount,
+                category,
+                date
+            };
+
+            expenses.unshift(newExp);
+            saveData();
+            renderApp();
+
+            // Clear Input
+            document.getElementById('expName').value = '';
+            document.getElementById('expAmount').value = '';
+        }
+
+        function deleteExpense(id) {
+            expenses = expenses.filter(exp => exp.id !== id);
+            saveData();
+            renderApp();
+        }
+
+        function resetMonth() {
+            if (confirm('واش متأكد بغيتي تبدأ شهر جديد وتمسح كاع مصاريف هاد الشهر؟')) {
+                expenses = [];
+                saveData();
+                renderApp();
+            }
+        }
+
+        function renderApp() {
+            // Update Headers
+            document.getElementById('headerSalary').textContent = monthlySalary.toLocaleString();
+            document.getElementById('salaryDisplay').textContent = monthlySalary.toLocaleString();
+
+            const filterCat = document.getElementById('filterCategory').value;
+            const filteredExpenses = expenses.filter(exp => filterCat === 'all' || exp.category === filterCat);
+
+            // Total Calculations
+            const totalSpent = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+            const remaining = monthlySalary - totalSpent;
+            const spentPercent = Math.min(100, Math.round((totalSpent / monthlySalary) * 100));
+
+            // Render Key Stats Card
+            document.getElementById('totalSpentDisplay').textContent = totalSpent.toLocaleString();
+            document.getElementById('spentPercentage').textContent = `${spentPercent}%`;
+
+            const remainingEl = document.getElementById('remainingDisplay');
+            remainingEl.textContent = remaining.toLocaleString();
+
+            const remainingContainer = document.getElementById('remainingContainer');
+            if (remaining < 0) {
+                remainingContainer.className = "text-2xl font-black text-red-600";
+            } else if (remaining < 500) {
+                remainingContainer.className = "text-2xl font-black text-amber-500";
+            } else {
+                remainingContainer.className = "text-2xl font-black text-emerald-600";
+            }
+
+            // Daily Average Estimate
+            const today = new Date();
+            const daysInMonth = 30;
+            const daysLeft = Math.max(1, daysInMonth - today.getDate());
+            const dailyAvg = remaining > 0 ? Math.round(remaining / daysLeft) : 0;
+            document.getElementById('dailyAverage').textContent = `${dailyAvg} درهم / يوم`;
+
+            // Alert Box logic
+            const alertBox = document.getElementById('budgetAlert');
+            if (remaining < 0) {
+                alertBox.className = "p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs sm:text-sm font-bold flex items-center gap-3 shadow-sm";
+                alertBox.innerHTML = `
+                    <i class="fa-solid fa-triangle-exclamation text-red-600 text-xl"></i>
+                    <div>رد بالك! فتي الخلصة ديالك بـ ${Math.abs(remaining)} درهم. حاول تفراني المصاريف!</div>
+                `;
+            } else if (remaining < 500) {
+                alertBox.className = "p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-bold flex items-center gap-3 shadow-sm";
+                alertBox.innerHTML = `
+                    <i class="fa-solid fa-circle-exclamation text-amber-600 text-xl"></i>
+                    <div>انتبه! بقى ليك غير ${remaining} درهم فـ الخلصة لهاد الشهر.</div>
+                `;
+            } else {
+                alertBox.className = "p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs sm:text-sm font-bold flex items-center gap-3 shadow-sm";
+                alertBox.innerHTML = `
+                    <i class="fa-solid fa-circle-check text-emerald-600 text-xl"></i>
+                    <div>الأمور غادية مزيان! باقي عندك ${remaining} درهم للتحكم فالمصاريف.</div>
+                `;
+            }
+
+            // Render Expense Transactions List
+            const listContainer = document.getElementById('expensesList');
+            if (filteredExpenses.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="text-center py-10 text-slate-400">
+                        <i class="fa-regular fa-folder-open text-4xl mb-2"></i>
+                        <p class="text-xs">ما مسجل حتى مصروف حالياً.</p>
+                    </div>
+                `;
+            } else {
+                listContainer.innerHTML = filteredExpenses.map(exp => {
+                    const catMeta = categoriesMeta[exp.category] || categoriesMeta['أشياء أخرى'];
+                    return `
+                        <div class="flex items-center justify-between p-3.5 bg-slate-50 hover:bg-slate-100 rounded-2xl transition-all border border-slate-100 text-xs">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-xl flex items-center justify-center text-white shadow-sm" style="background-color: ${catMeta.color}">
+                                    <i class="fa-solid ${catMeta.icon}"></i>
+                                </div>
+                                <div>
+                                    <h4 class="font-bold text-slate-800 text-sm">${exp.name}</h4>
+                                    <div class="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                                        <span><i class="fa-regular fa-calendar-alt text-[10px]"></i> ${exp.date}</span>
+                                        <span>•</span>
+                                        <span class="font-semibold text-slate-600">${exp.category}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <span class="font-black text-sm text-slate-800">-${exp.amount.toLocaleString()} <span class="text-[10px] font-normal">د.م</span></span>
+                                <button onclick="deleteExpense(${exp.id})" class="text-slate-400 hover:text-red-500 p-1.5 transition-colors no-print" title="مسح">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Render Chart & Category Summary
+            updateChartAndSummary();
+        }
+
+        function updateChartAndSummary() {
+            // Calculate totals per category
+            const categoryTotals = {};
+            Object.keys(categoriesMeta).forEach(cat => categoryTotals[cat] = 0);
+
+            expenses.forEach(exp => {
+                if (categoryTotals[exp.category] !== undefined) {
+                    categoryTotals[exp.category] += exp.amount;
+                } else {
+                    categoryTotals['أشياء أخرى'] += exp.amount;
+                }
+            });
+
+            const labels = Object.keys(categoryTotals);
+            const data = Object.values(categoryTotals);
+            const colors = labels.map(cat => categoriesMeta[cat].color);
+            const totalSpent = data.reduce((a, b) => a + b, 0);
+
+            // Render Chart.js
+            const ctx = document.getElementById('categoryChart').getContext('2d');
+            if (categoryChartInstance) {
+                categoryChartInstance.destroy();
+            }
+
+            categoryChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: totalSpent === 0 ? [1] : data,
+                        backgroundColor: totalSpent === 0 ? ['#e2e8f0'] : colors,
+                        borderWidth: 3,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            enabled: totalSpent !== 0,
+                            callbacks: {
+                                label: function(context) {
+                                    return ` ${context.label}: ${context.raw} درهم`;
+                                }
+                            }
+                        }
+                    },
+                    cutout: '72%'
+                }
+            });
+
+            // Update Chart Legend HTML
+            const legendContainer = document.getElementById('chartLegend');
+            const summaryContainer = document.getElementById('categoryBreakdown');
+
+            if (totalSpent === 0) {
+                legendContainer.innerHTML = `<p class="text-center text-slate-400 py-2">لا توجد مصاريف بعد</p>`;
+                summaryContainer.innerHTML = `<p class="text-center text-slate-400 py-2">القائمة فارغة</p>`;
+            } else {
+                legendContainer.innerHTML = labels.map(cat => {
+                    const amount = categoryTotals[cat];
+                    if (amount === 0) return '';
+                    const percent = Math.round((amount / totalSpent) * 100);
+                    return `
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <span class="w-3 h-3 rounded-full" style="background-color: ${categoriesMeta[cat].color}"></span>
+                                <span class="text-slate-600 font-semibold">${cat}</span>
+                            </div>
+                            <span class="font-extrabold text-slate-800">${amount} د.م (${percent}%)</span>
+                        </div>
+                    `;
+                }).join('');
+
+                summaryContainer.innerHTML = labels.map(cat => {
+                    const amount = categoryTotals[cat];
+                    const percentOfSalary = Math.round((amount / monthlySalary) * 100);
+                    return `
+                        <div class="flex justify-between items-center p-2 bg-slate-50 rounded-xl">
+                            <span class="font-bold text-slate-700">${cat}</span>
+                            <div class="text-left">
+                                <span class="font-extrabold text-slate-800">${amount} د.م</span>
+                                <span class="text-[10px] text-slate-400 block">(${percentOfSalary}% من الخلصة)</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // Export PDF Functionality
+        function exportToPDF() {
+            const pdfTemplate = document.getElementById('pdfExportTemplate');
+            
+            // Fill PDF Template data
+            document.getElementById('pdfDate').textContent = new Date().toLocaleDateString('ar-MA');
+            document.getElementById('pdfSalary').textContent = `${monthlySalary.toLocaleString()} درهم`;
+            document.getElementById('pdfSalaryBox').textContent = `${monthlySalary.toLocaleString()} د.م`;
+
+            const totalSpent = expenses.reduce((sum, exp) => sum + exp.amount, 0);
+            const remaining = monthlySalary - totalSpent;
+            document.getElementById('pdfSpentBox').textContent = `${totalSpent.toLocaleString()} د.م`;
+            document.getElementById('pdfRemainingBox').textContent = `${remaining.toLocaleString()} د.م`;
+
+            // Category rows
+            const categoryTotals = {};
+            Object.keys(categoriesMeta).forEach(cat => categoryTotals[cat] = 0);
+            expenses.forEach(exp => {
+                if (categoryTotals[exp.category] !== undefined) categoryTotals[exp.category] += exp.amount;
+                else categoryTotals['أشياء أخرى'] += exp.amount;
+            });
+
+            document.getElementById('pdfCategoryRows').innerHTML = Object.keys(categoryTotals).map(cat => {
+                const amount = categoryTotals[cat];
+                const percent = Math.round((amount / monthlySalary) * 100);
+                return `
+                    <tr>
+                        <td class="border border-slate-200 p-2 font-bold">${cat}</td>
+                        <td class="border border-slate-200 p-2">${amount} د.م</td>
+                        <td class="border border-slate-200 p-2">${percent}%</td>
+                    </tr>
+                `;
+            }).join('');
+
+            // Transactions Rows
+            document.getElementById('pdfTransactionsRows').innerHTML = expenses.map(exp => `
+                <tr>
+                    <td class="border border-slate-200 p-2">${exp.date}</td>
+                    <td class="border border-slate-200 p-2 font-bold">${exp.name}</td>
+                    <td class="border border-slate-200 p-2">${exp.category}</td>
+                    <td class="border border-slate-200 p-2 font-black">${exp.amount} د.م</td>
+                </tr>
+            `).join('');
+
+            // Reveal template temporary for capture
+            pdfTemplate.classList.remove('hidden');
+
+            const opt = {
+                margin:       [0.5, 0.5, 0.5, 0.5],
+                filename:     `تقرير_المصاريف_${new Date().toISOString().split('T')[0]}.pdf`,
+                image:        { type: 'jpeg', quality: 0.98 },
+                html2canvas:  { scale: 2, useCORS: true },
+                jsPDF:        { unit: 'in', format: 'a4', orientation: 'portrait' }
+            };
+
+            html2pdf().set(opt).from(pdfTemplate).save().then(() => {
+                pdfTemplate.classList.add('hidden');
+            }).catch(err => {
+                console.error(err);
+                pdfTemplate.classList.add('hidden');
+                alert('حدث خطأ أثناء تحميل الملف، يمكنك استخدام زر الطباعة الحقيقي حفظ كـ PDF.');
+            });
+        }
+    </script>
+</body>
+</html>
